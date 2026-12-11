@@ -41,7 +41,7 @@ main{padding:10px}
 <body>
 <header>
 <h1>₿ CriptoGestor_IA</h1>
-<p>Análise automática — 25 criptomoedas Binance Spot</p>
+<p>Análise automática — 24 criptomoedas Binance Spot</p>
 </header>
 <main>
 <div class="aviso">
@@ -57,7 +57,7 @@ A atualização ocorre apenas enquanto esta página estiver aberta.
 <p id="status" class="status" role="status">Preparando o monitoramento...</p>
 <p class="muted">
 Fonte: dados públicos da Binance.
-25 ativos Spot/USDT selecionados por volume
+24 ativos Spot/USDT selecionados por volume
 entre criptomoedas elegíveis.
 Velas fechadas de 1 hora.
 Atualização a cada 15 minutos.
@@ -78,7 +78,7 @@ Tendência desfavorável / risco
 </div>
 </div>
 <section class="card">
-<h2>Análise das 25 moedas</h2>
+<h2>Análise das 24 moedas</h2>
 <div class="rolagem">
 <table>
 <thead>
@@ -127,7 +127,7 @@ const BASE = "https://data-api.binance.vision/api/v3/";
 // Lista de criptoativos convencionais.
 // Evita selecionar ações tokenizadas e stablecoins.
 const ELEGIVEIS = new Set(
-"BTC ETH BNB SOL XRP DOGE ADA TRX LINK LTC AVAX DOT UNI AAVE SUI NEAR ATOM ETC XLM ALGO FIL HBAR BCH ICP INJ OP ARB PEPE SHIB TON APT RENDER FET TAO SEI ENA ONDO POL VET XTZ IMX JUP ZEC WIF BONK CRV COMP GRT LDO STX RUNE GALA PYTH FLOKI THETA EGLD SAND MANA KAS TIA KAVA DASH IOTA CAKE EOS CHZ PENDLE WLD JTO NOT RAY BERA MOVE HYPE ASTER"
+"BTC ETH BNB SOL XRP ADA DOGE TON LINK AVAX DOT LTC BCH NEAR UNI ATOM ETC FIL APT INJ OP ARB XLM SUI"
 .split(" ")
 );
 const fmt = v =>
@@ -321,7 +321,7 @@ Number(t.lastPrice) > 0
 .sort((a, b) =>
 Number(b.quoteVolume) - Number(a.quoteVolume)
 )
-.slice(0, 25);
+.slice(0, 24);
 if (!lista.length) {
 throw Error(
 "Não foram encontrados pares habilitados na Binance"
