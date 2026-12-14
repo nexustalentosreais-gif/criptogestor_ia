@@ -30,6 +30,7 @@ td{font-size:14px}
 .neutro{color:#6b5b12;font-weight:700}
 .erro{color:#b23232}
 .status{font-weight:700;color:#155ea1}
+.status.erro{color:#b23232}
 footer{text-align:center;color:#718196;padding:20px}
 @media(max-width:700px){
 .grid{grid-template-columns:1fr}
@@ -57,8 +58,8 @@ A atualização ocorre apenas enquanto esta página estiver aberta.
 <p id="status" class="status" role="status">Preparando o monitoramento...</p>
 <p class="muted">
 Fonte: dados públicos da Binance.
-24 ativos Spot/USDT selecionados por volume
-entre criptomoedas elegíveis.
+24 criptomoedas cadastradas, ordenadas por volume.
+Moedas indisponíveis são identificadas individualmente.
 Velas fechadas de 1 hora.
 Atualização a cada 15 minutos.
 </p>
@@ -112,304 +113,237 @@ tendência baixista, sobrecompra ou volatilidade elevada.
 Os sinais são descritivos e sujeitos a atraso.
 Não consideram taxas, slippage, profundidade do livro,
 notícias ou adequação ao investidor.
-Antes de automatizar ordens, precisaremos de
-simulação histórica e limites de risco no servidor.
+Este painel não envia ordens de negociação.
 </p>
 </div>
 </main>
 <footer>
-CriptoGestor_IA • Ecossistema Universo NEXUS • Analisador 1.0
+CriptoGestor_IA • Ecossistema Universo NEXUS • Analisador 1.1
 </footer>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const BASE = "https://data-api.binance.vision/api/v3/";
-// Lista de criptoativos convencionais.
-// Evita selecionar ações tokenizadas e stablecoins.
-const ELEGIVEIS = new Set(
-"BTC ETH BNB SOL XRP ADA DOGE TON LINK AVAX DOT LTC BCH NEAR UNI ATOM ETC FIL APT INJ OP ARB XLM SUI"
-.split(" ")
-);
-const fmt = v =>
-Number(v).toLocaleString("pt-BR", {
-maximumFractionDigits: v >= 1 ? 4 : 8
-});
-const num = v =>
-Number(v).toLocaleString("pt-BR", {
-maximumFractionDigits: 2,
-minimumFractionDigits: 2
-});
-const pause = ms =>
-new Promise(r => setTimeout(r, ms));
-let ocupado = false;
-let ultima = 0;
-async function get(path) {
-const ctrl = new AbortController();
-const timeout = setTimeout(
-() => ctrl.abort(),
-15000
-);
-try {
-const r = await fetch(BASE + path, {
-signal: ctrl.signal,
-cache: "no-store"
-});
-if (!r.ok) {
-throw Error("Binance retornou HTTP " + r.status);
+const ELEGIVEIS = "BTC ETH BNB SOL XRP ADA DOGE TON LINK AVAX DOT LTC BCH NEAR UNI ATOM ETC FIL APT INJ OP ARB XLM SUI".split(" ");
+const fmt = v => Number(v).toLocaleString("pt-BR",{maximumFractionDigits:v>=1?4:8});
+const num = v => Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2,minimumFractionDigits:2});
+const pause = ms => new Promise(r=>setTimeout(r,ms));
+let ocupado=false,ultima=0;
+async function get(path){
+const ctrl=new AbortController();
+const timeout=setTimeout(()=>ctrl.abort(),15000);
+try{
+const r=await fetch(BASE+path,{signal:ctrl.signal,cache:"no-store"});
+if(!r.ok){
+const e=Error("Binance HTTP "+r.status);
+e.status=r.status;
+throw e;
 }
 return await r.json();
-} finally {
+}finally{
 clearTimeout(timeout);
 }
 }
-// Média móvel exponencial.
-function ema(x, n) {
-const k = 2 / (n + 1);
-let a = x.slice(0, n).reduce(
-(s, v) => s + v, 0
-) / n;
-for (let i = n; i < x.length; i++) {
-a = x[i] * k + a * (1 - k);
-}
+function ema(x,n){
+const k=2/(n+1);
+let a=x.slice(0,n).reduce((s,v)=>s+v,0)/n;
+for(let i=n;i<x.length;i++)a=x[i]k+a(1-k);
 return a;
 }
-// Índice de força relativa.
-function rsi(x, n = 14) {
-let up = 0;
-let dn = 0;
-for (let i = 1; i <= n; i++) {
-const d = x[i] - x[i - 1];
-up += Math.max(d, 0);
-dn += Math.max(-d, 0);
+function rsi(x,n=14){
+let up=0,dn=0;
+for(let i=1;i<=n;i++){
+const d=x[i]-x[i-1];
+up+=Math.max(d,0);
+dn+=Math.max(-d,0);
 }
-up /= n;
-dn /= n;
-for (let i = n + 1; i < x.length; i++) {
-const d = x[i] - x[i - 1];
-up = (
-up * (n - 1) + Math.max(d, 0)
-) / n;
-dn = (
-dn * (n - 1) + Math.max(-d, 0)
-) / n;
+up/=n;
+dn/=n;
+for(let i=n+1;i<x.length;i++){
+const d=x[i]-x[i-1];
+up=(up(n-1)+Math.max(d,0))/n;
+dn=(dn(n-1)+Math.max(-d,0))/n;
 }
-if (dn === 0) {
-return up === 0 ? 50 : 100;
+return dn===0?(up===0?50:100):100-100/(1+up/dn);
 }
-return 100 - 100 / (1 + up / dn);
+function avaliar(klines){
+if(!Array.isArray(klines)||klines.length<55)throw Error("Poucas velas");
+const closes=klines.slice(0,-1).map(k=>Number(k[4]));
+if(closes.some(x=>!Number.isFinite(x)||x<=0))throw Error("Velas inválidas");
+const e12=ema(closes,12),e26=ema(closes,26),indice=rsi(closes);
+const ultimas=closes.slice(-25);
+let maxMov=0;
+for(let i=1;i<ultimas.length;i++){
+maxMov=Math.max(maxMov,Math.abs((ultimas[i]/ultimas[i-1]-1)100));
 }
-// Avaliação matemática dos sinais.
-function avaliar(klines) {
-if (
-!Array.isArray(klines) ||
-klines.length < 55
-) {
-throw Error("Poucas velas");
+let rotulo="Neutro",classe="neutro",nota="Sinais mistos";
+if(maxMov>7){
+rotulo="Risco elevado";
+classe="negativo";
+nota="Oscilação horária superior a 7%";
 }
-// Ignora a vela que ainda está em formação.
-const fechadas = klines.slice(0, -1);
-const closes = fechadas.map(k => Number(k[4]));
-if (
-closes.some(x =>
-!Number.isFinite(x) || x <= 0
-)
-) {
-throw Error("Velas inválidas");
+else if(indice>=70){
+rotulo="Risco elevado";
+classe="negativo";
+nota="RSI em sobrecompra";
 }
-const e12 = ema(closes, 12);
-const e26 = ema(closes, 26);
-const indice = rsi(closes);
-const ultimas = closes.slice(-25);
-let maxMov = 0;
-for (let i = 1; i < ultimas.length; i++) {
-maxMov = Math.max(
-maxMov,
-Math.abs(
-(ultimas[i] / ultimas[i - 1] - 1) * 100
-)
-);
+else if(e12>e26&&indice>=45&&indice<=68){
+rotulo="Favorável";
+classe="positivo";
+nota="Tendência positiva, sem alerta";
 }
-let rotulo = "Neutro";
-let classe = "neutro";
-let nota = "Sinais mistos";
-if (maxMov > 7) {
-rotulo = "Risco elevado";
-classe = "negativo";
-nota = "Oscilação horária superior a 7%";
-} else if (indice >= 70) {
-rotulo = "Risco elevado";
-classe = "negativo";
-nota = "RSI em sobrecompra";
-} else if (
-e12 > e26 &&
-indice >= 45 &&
-indice <= 68
-) {
-rotulo = "Favorável";
-classe = "positivo";
-nota = "Tendência positiva, sem alerta";
-} else if (
-e12 < e26 &&
-indice < 50
-) {
-rotulo = "Desfavorável";
-classe = "negativo";
-nota = "Médias e RSI fracos";
+else if(e12<e26&&indice<50){
+rotulo="Desfavorável";
+classe="negativo";
+nota="Médias e RSI fracos";
 }
-return {
-indice,
-e12,
-e26,
-rotulo,
-classe,
-nota
-};
+return {indice,e12,e26,rotulo,classe,nota};
 }
-function linha(ativo, valor, variacao, sinal, erro = "") {
-const tr = document.createElement("tr");
-const vals = [
+function linha(ativo,valor,variacao,sinal,erro=""){
+const tr=document.createElement("tr");
+const vals=[
 ativo,
-fmt(valor) + " USDT",
-num(variacao) + "%",
-sinal ? num(sinal.indice) : "—",
-sinal
-? (sinal.e12 > sinal.e26 ? "Alta" : "Baixa")
-: "—",
-sinal ? sinal.rotulo : "Sem análise",
-sinal ? sinal.nota : erro
+Number.isFinite(valor)&&valor>0?fmt(valor)+" USDT":"—",
+Number.isFinite(variacao)?num(variacao)+"%":"—",
+sinal?num(sinal.indice):"—",
+sinal?(sinal.e12>sinal.e26?"Alta":"Baixa"):"—",
+sinal?sinal.rotulo:"Sem análise",
+sinal?sinal.nota:erro
 ];
-vals.forEach((x, i) => {
-const td = document.createElement("td");
-td.textContent = x;
-if (i === 5 && sinal) {
-td.className = sinal.classe;
-}
+vals.forEach((x,i)=>{
+const td=document.createElement("td");
+td.textContent=x;
+if(i===5)td.className=sinal?sinal.classe:"erro";
 tr.appendChild(td);
 });
 return tr;
 }
-async function executar() {
-if (ocupado) return;
-ocupado = true;
-$("atualizar").disabled = true;
-$("status").className = "status";
-$("status").textContent =
-"Conferindo pares Spot/USDT e selecionando as moedas...";
-const tbody = $("linhas");
+async function executar(){
+if(ocupado)return;
+ocupado=true;
+$("atualizar").disabled=true;
+$("status").className="status";
+$("status").textContent="Conferindo as 24 moedas...";
+const tbody=$("linhas");
 tbody.replaceChildren();
-try {
-const [info, tickers] = await Promise.all([
+for(const id of ["favoraveis","neutros","desfavoraveis"]){
+$(id).textContent="—";
+}
+try{
+const [info,tickers]=await Promise.all([
 get("exchangeInfo"),
 get("ticker/24hr")
 ]);
-const pares = new Map(
-(info.symbols || [])
-.filter(s =>
-s.status === "TRADING" &&
-s.isSpotTradingAllowed === true &&
-s.quoteAsset === "USDT" &&
-ELEGIVEIS.has(s.baseAsset)
-)
-.map(s => [s.symbol, s.baseAsset])
-);
-const lista = tickers
-.filter(t =>
-pares.has(t.symbol) &&
-Number(t.quoteVolume) > 0 &&
-Number(t.lastPrice) > 0
-)
-.sort((a, b) =>
-Number(b.quoteVolume) - Number(a.quoteVolume)
-)
-.slice(0, 24);
-if (!lista.length) {
-throw Error(
-"Não foram encontrados pares habilitados na Binance"
-);
+if(!Array.isArray(info.symbols)||!Array.isArray(tickers)){
+throw Error("Resposta de mercado inválida");
 }
-$("status").textContent =
-"Analisando " + lista.length +
-" criptomoedas com velas de 1 hora...";
-let fav = 0;
-let neu = 0;
-let des = 0;
-// Consultas sequenciais para reduzir a carga na API.
-for (const item of lista) {
-const ativo = pares.get(item.symbol);
-const preco = Number(item.lastPrice);
-const variacao = Number(item.priceChangePercent);
-try {
-const velas = await get(
-"klines?symbol=" +
-encodeURIComponent(item.symbol) +
-"&interval=1h&limit=100"
+const pares=new Map(info.symbols.map(s=>[s.symbol,s]));
+const cotacoes=new Map(tickers.map(t=>[t.symbol,t]));
+const lista=ELEGIVEIS.slice().sort((a,b)=>
+(Number(cotacoes.get(b+"USDT")?.quoteVolume)||0)-
+(Number(cotacoes.get(a+"USDT")?.quoteVolume)||0)
 );
-const sinal = avaliar(velas);
-if (sinal.classe === "positivo") {
-fav++;
-} else if (sinal.classe === "negativo") {
-des++;
-} else {
-neu++;
+let fav=0,neu=0,des=0;
+const falhas=[];
+for(const ativo of lista){
+const symbol=ativo+"USDT";
+const par=pares.get(symbol);
+const item=cotacoes.get(symbol);
+const preco=Number(item?.lastPrice);
+const variacao=Number(item?.priceChangePercent);
+let sinal=null,motivo="";
+if(!par){
+motivo="Par "+symbol+" não encontrado na Binance";
 }
-tbody.appendChild(
-linha(ativo, preco, variacao, sinal)
-);
-} catch (e) {
-neu++;
+else if(par.status!=="TRADING"){
+motivo="Par "+symbol+": status "+par.status;
+}
+else if(par.isSpotTradingAllowed!==true){
+motivo="Negociação Spot não confirmada";
+}
+else if(!item){
+motivo="Cotação de 24h ausente";
+}
+else if(!Number.isFinite(preco)||preco<=0||!Number.isFinite(variacao)){
+motivo="Cotação inválida";
+}
+else if(!(Number(item.quoteVolume)>0)){
+motivo="Volume de 24h indisponível ou zero";
+}
+else{
+const path="klines?symbol="+encodeURIComponent(symbol)+"&interval=1h&limit=100";
+try{
+sinal=avaliar(await get(path));
+}
+catch(e){
+if(!e.status||e.status>=500){
+await pause(1000);
+try{
+sinal=avaliar(await get(path));
+}
+catch(segunda){
+motivo=segunda.message||"Consulta indisponível";
+}
+}
+else{
+motivo=e.message;
+}
+}
+}
+if(sinal){
+if(sinal.classe==="positivo")fav++;
+else if(sinal.classe==="negativo")des++;
+else neu++;
+}
+else{
+falhas.push(ativo);
+}
 tbody.appendChild(
 linha(
 ativo,
 preco,
 variacao,
-null,
-"Consulta indisponível"
+sinal,
+motivo||"Consulta indisponível"
 )
 );
-}
-$("status").textContent =
-"Analisadas " + tbody.children.length +
-" de " + lista.length + " moedas...";
+$("status").textContent=
+"Conferidas "+tbody.children.length+" de 24 moedas...";
 await pause(100);
 }
-$("favoraveis").textContent = fav;
-$("neutros").textContent = neu;
-$("desfavoraveis").textContent = des;
-ultima = Date.now();
-$("status").textContent =
-lista.length + " criptomoedas conferidas • " +
-new Date().toLocaleTimeString("pt-BR") +
+$("favoraveis").textContent=fav;
+$("neutros").textContent=neu;
+$("desfavoraveis").textContent=des;
+$("status").textContent=
+(fav+neu+des)+" de 24 moedas analisadas • "+
+falhas.length+" sem análise"+
+(falhas.length?": "+falhas.join(", "):"")+
+" • "+new Date().toLocaleTimeString("pt-BR")+
 " • somente análise técnica";
-} catch (e) {
-$("status").className = "status erro";
-$("status").textContent =
-"Não foi possível atualizar: " + e.message;
-if (!tbody.children.length) {
-const tr = document.createElement("tr");
-const td = document.createElement("td");
-td.colSpan = 7;
-td.textContent =
-"Recarregue ou tente novamente mais tarde.";
-tr.appendChild(td);
-tbody.appendChild(tr);
 }
-} finally {
-ocupado = false;
-$("atualizar").disabled = false;
-}
-}
-$("atualizar").addEventListener(
-"click",
-executar
+catch(e){
+$("status").className="status erro";
+$("status").textContent="Não foi possível atualizar: "+e.message;
+if(!tbody.children.length){
+for(const ativo of ELEGIVEIS){
+tbody.appendChild(
+linha(ativo,NaN,NaN,null,"Consulta de mercado indisponível")
 );
-setInterval(() => {
-if (
-!document.hidden &&
-Date.now() - ultima >= 900000
-) {
+}
+}
+}
+finally{
+ultima=Date.now();
+ocupado=false;
+$("atualizar").disabled=false;
+}
+}
+$("atualizar").addEventListener("click",executar);
+setInterval(()=>{
+if(!document.hidden&&Date.now()-ultima>=900000){
 executar();
 }
-}, 60000);
+},60000);
 executar();
 </script>
 </body>
