@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CriptoGestor_IA | Análise automática</title>
 <style>
-{box-sizing:border-box}
+*{box-sizing:border-box}
 body{margin:0;background:#f2f6fc;color:#163452;font:16px Arial,sans-serif}
 header{background:#fff;border-bottom:2px solid #d9e5f5;padding:22px;text-align:center}
 h1{color:#0756a5;margin:0;font-size:28px}
@@ -147,7 +147,7 @@ clearTimeout(timeout);
 function ema(x,n){
 const k=2/(n+1);
 let a=x.slice(0,n).reduce((s,v)=>s+v,0)/n;
-for(let i=n;i<x.length;i++)a=x[i]k+a(1-k);
+for(let i=n;i<x.length;i++)a=x[i]*k+a*(1-k);
 return a;
 }
 function rsi(x,n=14){
@@ -161,8 +161,8 @@ up/=n;
 dn/=n;
 for(let i=n+1;i<x.length;i++){
 const d=x[i]-x[i-1];
-up=(up(n-1)+Math.max(d,0))/n;
-dn=(dn(n-1)+Math.max(-d,0))/n;
+up=(up*(n-1)+Math.max(d,0))/n;
+dn=(dn*(n-1)+Math.max(-d,0))/n;
 }
 return dn===0?(up===0?50:100):100-100/(1+up/dn);
 }
@@ -174,7 +174,7 @@ const e12=ema(closes,12),e26=ema(closes,26),indice=rsi(closes);
 const ultimas=closes.slice(-25);
 let maxMov=0;
 for(let i=1;i<ultimas.length;i++){
-maxMov=Math.max(maxMov,Math.abs((ultimas[i]/ultimas[i-1]-1)100));
+maxMov=Math.max(maxMov,Math.abs((ultimas[i]/ultimas[i-1]-1)*100));
 }
 let rotulo="Neutro",classe="neutro",nota="Sinais mistos";
 if(maxMov>7){
